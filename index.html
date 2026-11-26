@@ -24,7 +24,13 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;border:1.5px solid 
 .box label{display:block;font-weight:600;margin:16px 0 6px;font-size:14px;color:#dbe2f2}
 .pri{background:var(--blue);color:#fff;font-weight:700;width:100%;margin-top:12px}
 .sec{background:#ffffff1a;color:#fff;font-weight:600;width:100%;margin-top:10px}
-.or{text-align:center;color:#8e9abb;margin:20px 0 4px;font-size:14px}
+.seg{display:flex;gap:4px;background:#ffffff14;border-radius:16px;padding:4px;margin-bottom:14px}
+.seg button{flex:1;background:none;color:#c5cee3;font-weight:700;font-size:15px;padding:0 8px}
+.seg button.on{background:#fff;color:var(--navy)}
+.card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:20px;padding:4px 18px 18px}
+.hint{font-size:14px;margin:12px 0 4px!important}
+.codein{font-size:24px;font-weight:800;letter-spacing:.3em;text-align:center;text-transform:uppercase}
+.join{background:#ff7a45}
 .radar{width:120px;height:120px;margin-bottom:20px}
 .consent{font-size:13px;color:#a9b4cf;margin-top:20px}
 /* Uygulama */
@@ -106,14 +112,23 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;border:1.5px solid 
     </svg>
     <h1>Ailem Nerede</h1>
     <p>Ailenle canlı konumunu paylaş, herkesin güvende olduğunu tek bakışta gör.</p>
-    <form id="f-setup">
-      <label for="in-name">Adın</label>
-      <input id="in-name" autocomplete="given-name" maxlength="24" placeholder="Örn: Annem, Ahmet" required>
-      <button class="pri" type="submit" data-act="create">Yeni aile grubu kur</button>
-      <div class="or">ya da davet koduyla katıl</div>
-      <label for="in-code">Davet kodu</label>
-      <input id="in-code" maxlength="6" placeholder="Örn: K7M2QX" autocapitalize="characters">
-      <button class="sec" type="submit" data-act="join">Gruba katıl</button>
+    <div class="seg" role="tablist" aria-label="Giriş seçeneği">
+      <button type="button" role="tab" class="on" data-mode="create" aria-selected="true">Yeni grup kur</button>
+      <button type="button" role="tab" data-mode="join" aria-selected="false">Davet koduyla katıl</button>
+    </div>
+    <form id="f-create" class="card">
+      <p class="hint">Ailenden ilk kuran sensen buradan başla. Grup kurulunca diğerlerine göndereceğin bir davet kodu çıkar.</p>
+      <label for="c-name">Adın</label>
+      <input id="c-name" autocomplete="given-name" maxlength="24" placeholder="Örn: Annem, Ahmet" required>
+      <button class="pri" type="submit">Aile grubunu kur</button>
+    </form>
+    <form id="f-join" class="card hide">
+      <p class="hint">Ailenden biri sana 6 haneli bir kod ya da link gönderdiyse buradan katıl.</p>
+      <label for="j-code">Davet kodu</label>
+      <input id="j-code" class="codein" maxlength="6" placeholder="K7M2QX" autocapitalize="characters" autocomplete="off" required>
+      <label for="j-name">Adın</label>
+      <input id="j-name" autocomplete="given-name" maxlength="24" placeholder="Örn: Babam, Zeynep" required>
+      <button class="pri join" type="submit">Gruba katıl</button>
     </form>
     <p class="consent">Konumun yalnızca katıldığın aile grubundaki kişilere görünür. Paylaşımı istediğin an durdurabilirsin.</p>
   </div>
@@ -245,8 +260,13 @@ else {
   const meRef=()=>fam().child('members/'+S.uid);
 
   const urlCode=new URLSearchParams(location.search).get('aile');
-  if(urlCode) $('#in-code').value=urlCode.toUpperCase();
-  if(S.name) $('#in-name').value=S.name;
+  function setMode(mode){
+    document.querySelectorAll('.seg button').forEach(b=>{ const on=b.dataset.mode===mode; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
+    $('#f-create').classList.toggle('hide',mode!=='create'); $('#f-join').classList.toggle('hide',mode!=='join');
+  }
+  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+  if(S.name){ $('#c-name').value=S.name; $('#j-name').value=S.name; }
+  if(urlCode){ $('#j-code').value=urlCode.toUpperCase().slice(0,6); setMode('join'); }
 
   auth.onAuthStateChanged(async u=>{
     if(!u){ try{ await auth.signInAnonymously(); }catch(e){ toast('Giriş yapılamadı: '+e.message); show('#setup'); } return; }
@@ -254,12 +274,11 @@ else {
     if(S.code && S.name && (!urlCode || urlCode.toUpperCase()===S.code)) start(); else show('#setup');
   });
 
-  let act='create';
-  $('#f-setup').addEventListener('click',e=>{ const b=e.target.closest('button[data-act]'); if(b) act=b.dataset.act; });
-  $('#f-setup').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const name=$('#in-name').value.trim(); if(!name) return;
-    let code=$('#in-code').value.trim().toUpperCase();
+  $('#j-code').addEventListener('input',e=>{ e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); });
+  $('#f-create').addEventListener('submit',e=>{ e.preventDefault(); enter('create',$('#c-name').value.trim(),''); });
+  $('#f-join').addEventListener('submit',e=>{ e.preventDefault(); enter('join',$('#j-name').value.trim(),$('#j-code').value.trim().toUpperCase()); });
+  async function enter(act,name,code){
+    if(!name) return toast('Adını yazmalısın');
     if(act==='join' && !/^[A-Z0-9]{6}$/.test(code)) return toast('Davet kodu 6 karakter olmalı');
     if(act==='create') code=newCode();
     if(!S.uid) return toast('Bağlanılıyor, birkaç saniye sonra tekrar dene');
@@ -273,7 +292,7 @@ else {
     history.replaceState(null,'',location.pathname);
     if(act==='create') setTimeout(invite,800);
     start();
-  });
+  }
 
   let started=false;
   async function start(){
